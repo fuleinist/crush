@@ -263,7 +263,19 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (*fantasy
 		PrepareStep: func(callContext context.Context, options fantasy.PrepareStepFunctionOptions) (_ context.Context, prepared fantasy.PrepareStepResult, err error) {
 			prepared.Messages = options.Messages
 			for i := range prepared.Messages {
-				prepared.Messages[i].ProviderOptions = nil
+				// Preserve ProviderOptions for messages with reasoning blocks, as they
+				// contain the signature required by Anthropic API for thinking blocks.
+				// Clearing ProviderOptions breaks long tool-call chains after ~20+ calls.
+				hasReasoning := false
+				for _, part := range prepared.Messages[i].Content {
+					if part.GetType() == fantasy.ContentTypeReasoning {
+						hasReasoning = true
+						break
+					}
+				}
+				if !hasReasoning {
+					prepared.Messages[i].ProviderOptions = nil
+				}
 			}
 
 			// Use latest tools (updated by SetTools when MCP tools change).
